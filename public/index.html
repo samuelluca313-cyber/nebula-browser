@@ -1,1 +1,2347 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nebula Browser & OS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            accent: 'var(--accent)',
+            accentSoft: 'var(--accent-soft)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --accent: #8b5cf6;
+      --accent-soft: rgba(139, 92, 246, 0.18);
+      --bg-grad-1: #090d16;
+      --bg-grad-2: #111827;
+      --bg-grad-3: #1e1b4b;
+      --glass-bg: rgba(15, 23, 42, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
 
+    [data-theme="cyberpunk"] {
+      --accent: #06b6d4;
+      --accent-soft: rgba(6, 182, 212, 0.18);
+      --bg-grad-1: #050811;
+      --bg-grad-2: #0f172a;
+      --bg-grad-3: #083344;
+    }
+
+    [data-theme="sunset"] {
+      --accent: #f43f5e;
+      --accent-soft: rgba(244, 63, 94, 0.18);
+      --bg-grad-1: #120713;
+      --bg-grad-2: #1f1024;
+      --bg-grad-3: #3b0d24;
+    }
+
+    [data-theme="emerald"] {
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.18);
+      --bg-grad-1: #04100c;
+      --bg-grad-2: #0a1f18;
+      --bg-grad-3: #063729;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    header, .no-select {
+      user-select: none;
+    }
+
+    input, textarea, .selectable, #web-stage, iframe {
+      user-select: text;
+      pointer-events: auto;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 15% 15%, var(--bg-grad-3), var(--bg-grad-1) 55%, var(--bg-grad-2) 100%);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .ambient-orb {
+      position: fixed;
+      border-radius: 9999px;
+      filter: blur(90px);
+      opacity: 0.25;
+      pointer-events: none;
+      z-index: 0;
+      animation: floatOrb 18s ease-in-out infinite alternate;
+    }
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(40px, -30px) scale(1.12); }
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+    }
+
+    .tab-item {
+      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tab-item.active {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+
+    canvas.game-canvas {
+      background: #060913;
+      border-radius: 14px;
+      box-shadow: inset 0 0 30px rgba(0,0,0,0.8), 0 10px 30px rgba(0,0,0,0.4);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: block;
+      touch-action: none;
+    }
+
+    .tile-cell {
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    @keyframes progressSlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
+    }
+    .loading-bar-active {
+      animation: progressSlide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+  <!-- Ambient Glow Orbs -->
+  <div class="ambient-orb w-96 h-96 top-[-5%] left-[10%]" style="background: var(--accent);"></div>
+  <div class="ambient-orb w-80 h-80 bottom-[5%] right-[8%]" style="background: #3b82f6; animation-delay: -7s;"></div>
+
+  <!-- TOP BROWSER CHROME -->
+  <header class="relative z-30 glass-panel border-b border-white/10 flex flex-col shrink-0">
+    <!-- Tab Strip -->
+    <div class="flex items-center px-2 pt-2 pb-1 gap-1.5 overflow-x-auto no-scrollbar">
+      <button onclick="navigateActive('nebula://home')" title="Nebula OS Home" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-display font-bold tracking-wide text-white shrink-0 transition">
+        <span class="w-2.5 h-2.5 rounded-full bg-accent animate-pulse"></span>
+        <span>NEBULA</span>
+      </button>
+
+      <div id="tabs-container" class="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto"></div>
+
+      <button onclick="createTab('nebula://home')" title="New Tab (Alt+T)" class="p-1.5 rounded-xl hover:bg-white/10 text-slate-300 hover:text-white transition shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+      </button>
+
+      <!-- Persistent Mini Music Player Pill -->
+      <div id="mini-player-pill" class="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 shrink-0 ml-1">
+        <button onclick="toggleMusic()" id="mini-play-btn" class="w-6 h-6 rounded-lg bg-accent/80 hover:bg-accent flex items-center justify-center text-white transition" title="Play/Pause Synth Radio">
+          <svg id="mini-play-icon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <div onclick="openOrSwitchApp('nebula://music')" class="cursor-pointer flex flex-col max-w-[115px]">
+          <span id="mini-track-title" class="text-[11px] font-medium text-white truncate leading-tight">Midnight Lo-Fi</span>
+          <span id="mini-track-status" class="text-[9px] text-slate-400 truncate leading-tight">Click to play</span>
+        </div>
+        <canvas id="mini-visualizer" width="36" height="18" class="rounded opacity-80 cursor-pointer" onclick="openOrSwitchApp('nebula://music')"></canvas>
+      </div>
+    </div>
+
+    <!-- Navigation & Omnibox Bar -->
+    <div class="flex items-center gap-1.5 px-2.5 py-1.5">
+      <div class="flex items-center gap-0.5 shrink-0">
+        <button id="btn-back" onclick="goBack()" title="Back" class="p-1.5 rounded-xl hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none text-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"/></svg>
+        </button>
+        <button id="btn-forward" onclick="goForward()" title="Forward" class="p-1.5 rounded-xl hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none text-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
+        </button>
+        <button onclick="reloadTab()" title="Reload" class="p-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+        </button>
+        <button onclick="navigateActive('nebula://home')" title="Home" class="p-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg>
+        </button>
+      </div>
+
+      <!-- Omnibox -->
+      <div class="relative flex-1 flex items-center">
+        <div class="absolute left-3 text-slate-400 pointer-events-none flex items-center">
+          <svg id="omnibox-icon" class="w-4 h-4 text-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+        </div>
+        <input
+          id="omnibox-input"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Search anything on the web or enter a URL (e.g. wikipedia.org, nebula://games)..."
+          class="w-full bg-slate-950/70 hover:bg-slate-950/90 focus:bg-slate-950 text-sm text-white placeholder-slate-400 pl-9 pr-20 py-1.5 rounded-xl border border-white/10 focus:border-accent focus:outline-none transition font-normal"
+        />
+        <div class="absolute right-2 flex items-center gap-1">
+          <button id="btn-bookmark" onclick="toggleBookmarkCurrent()" title="Bookmark this page" class="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-amber-400 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"/></svg>
+          </button>
+          <button onclick="handleOmniboxSubmit()" class="px-2 py-0.5 rounded-lg bg-accent/20 hover:bg-accent text-accent hover:text-white text-xs font-medium transition">
+            Go
+          </button>
+        </div>
+
+        <div id="omnibox-suggestions" class="hidden absolute top-full left-0 right-0 mt-1.5 glass-panel rounded-2xl shadow-2xl border border-white/15 overflow-hidden z-50"></div>
+      </div>
+
+      <!-- Quick App Launchers -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button onclick="toggleHistoryDrawer()" title="Browsing History" class="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </button>
+        <button onclick="openOrSwitchApp('nebula://games')" title="Arcade Games Hub" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-accent/20 border border-white/10 hover:border-accent/40 text-xs font-medium text-slate-200 hover:text-white transition">
+          <span>🎮</span>
+          <span class="hidden md:inline">Arcade</span>
+        </button>
+        <button onclick="openOrSwitchApp('nebula://music')" title="Synth Music Studio" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-accent/20 border border-white/10 hover:border-accent/40 text-xs font-medium text-slate-200 hover:text-white transition">
+          <span>🎧</span>
+          <span class="hidden md:inline">Music</span>
+        </button>
+        <button onclick="toggleThemePopover()" title="Customize Theme" class="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bookmarks Bar -->
+    <div id="bookmarks-bar" class="flex items-center gap-1.5 px-3 py-1 bg-black/20 border-t border-white/5 overflow-x-auto no-scrollbar text-xs"></div>
+
+    <!-- Top Loading Progress Indicator -->
+    <div id="browser-loading-bar" class="hidden w-full h-[2px] bg-white/5 overflow-hidden">
+      <div class="w-1/3 h-full bg-gradient-to-r from-transparent via-accent to-cyan-400 loading-bar-active"></div>
+    </div>
+  </header>
+
+  <!-- Browsing History Drawer -->
+  <div id="history-drawer" class="hidden fixed top-24 right-4 z-50 glass-panel rounded-2xl p-4 w-80 max-h-[70vh] flex flex-col shadow-2xl border border-white/15">
+    <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/10">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Browsing History</span>
+      <div class="flex items-center gap-2">
+        <button onclick="clearHistory()" class="text-[11px] text-rose-400 hover:underline">Clear</button>
+        <button onclick="toggleHistoryDrawer()" class="text-slate-400 hover:text-white text-xs">✕</button>
+      </div>
+    </div>
+    <div id="history-list" class="flex-1 overflow-y-auto space-y-1.5 pr-1"></div>
+  </div>
+
+  <!-- Theme Popover -->
+  <div id="theme-popover" class="hidden fixed top-24 right-4 z-50 glass-panel rounded-2xl p-4 w-64 shadow-2xl border border-white/15">
+    <div class="flex items-center justify-between mb-3">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">OS Theme & Accent</span>
+      <button onclick="toggleThemePopover()" class="text-slate-400 hover:text-white text-xs">✕</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="setTheme('nebula')" class="flex items-center gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-left">
+        <span class="w-3.5 h-3.5 rounded-full bg-violet-500"></span> Midnight
+      </button>
+      <button onclick="setTheme('cyberpunk')" class="flex items-center gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-left">
+        <span class="w-3.5 h-3.5 rounded-full bg-cyan-500"></span> Cyber Cyan
+      </button>
+      <button onclick="setTheme('sunset')" class="flex items-center gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-left">
+        <span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span> Vapor Rose
+      </button>
+      <button onclick="setTheme('emerald')" class="flex items-center gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-left">
+        <span class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span> Matrix Jade
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-3">
+    <div class="glass-panel px-4 py-2.5 rounded-xl border border-white/15 shadow-xl text-xs font-medium text-white flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-accent"></span>
+      <span id="toast-text">Notification</span>
+    </div>
+  </div>
+
+  <!-- MAIN VIEWPORT AREA -->
+  <main id="viewport-container" class="relative z-10 flex-1 w-full overflow-hidden flex flex-col"></main>
+
+  <script>
+    /*************************************************************************
+     * 1. STATE MANAGEMENT & PERSISTENCE
+     *************************************************************************/
+    const DEFAULT_BOOKMARKS = [
+      { title: 'Home', url: 'nebula://home', icon: '🏠' },
+      { title: 'Arcade Hub', url: 'nebula://games', icon: '🎮' },
+      { title: 'Synth Studio', url: 'nebula://music', icon: '🎧' },
+      { title: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Main_Page', icon: '📚' },
+      { title: 'Hacker News', url: 'https://news.ycombinator.com', icon: '🧡' },
+      { title: 'BBC News', url: 'https://www.bbc.com/news', icon: '📰' },
+      { title: 'NASA', url: 'https://www.nasa.gov', icon: '🚀' },
+      { title: 'OpenStreetMap', url: 'https://www.openstreetmap.org/export/embed.html', icon: '🗺️' },
+      { title: 'MDN Docs', url: 'https://developer.mozilla.org/en-US/', icon: '💻' }
+    ];
+
+    const DIRECT_IFRAME_PREFERRED = [
+      'openstreetmap.org',
+      'archive.org',
+      'wiby.me',
+      'wikipedia.org',
+      'wikimedia.org',
+      'example.com',
+      'itch.io',
+      'crazygames.com',
+      'poki.com'
+    ];
+
+    let state = {
+      tabs: [],
+      activeTabId: null,
+      bookmarks: JSON.parse(localStorage.getItem('nebula_bookmarks')) || DEFAULT_BOOKMARKS,
+      historyLog: JSON.parse(localStorage.getItem('nebula_history')) || [],
+      theme: localStorage.getItem('nebula_theme') || 'nebula',
+      highScores: JSON.parse(localStorage.getItem('nebula_scores')) || {
+        snake: 0,
+        breaker: 0,
+        shooter: 0,
+        g2048: 0
+      },
+      activeGame: null
+    };
+
+    function saveState() {
+      localStorage.setItem('nebula_bookmarks', JSON.stringify(state.bookmarks));
+      localStorage.setItem('nebula_history', JSON.stringify(state.historyLog.slice(0, 60)));
+      localStorage.setItem('nebula_theme', state.theme);
+      localStorage.setItem('nebula_scores', JSON.stringify(state.highScores));
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      const txt = document.getElementById('toast-text');
+      txt.textContent = msg;
+      box.classList.remove('opacity-0', 'translate-y-3');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-3');
+      }, 2600);
+    }
+
+    function setTheme(themeName) {
+      state.theme = themeName;
+      if (themeName === 'nebula') {
+        document.documentElement.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', themeName);
+      }
+      saveState();
+      showToast(`Theme switched to ${themeName.toUpperCase()}`);
+    }
+
+    function toggleThemePopover() {
+      document.getElementById('history-drawer').classList.add('hidden');
+      document.getElementById('theme-popover').classList.toggle('hidden');
+    }
+
+    function toggleHistoryDrawer() {
+      document.getElementById('theme-popover').classList.add('hidden');
+      const drawer = document.getElementById('history-drawer');
+      drawer.classList.toggle('hidden');
+      if (!drawer.classList.contains('hidden')) {
+        renderHistoryList();
+      }
+    }
+
+    function renderHistoryList() {
+      const list = document.getElementById('history-list');
+      if (!state.historyLog.length) {
+        list.innerHTML = `<div class="text-xs text-slate-400 text-center py-6">No pages visited yet.</div>`;
+        return;
+      }
+      list.innerHTML = state.historyLog.map(item => `
+        <div onclick="toggleHistoryDrawer(); navigateActive('${escapeAttr(item.url)}')" class="p-2 rounded-xl hover:bg-white/10 cursor-pointer transition flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-white truncate">${escapeHtml(item.title)}</div>
+            <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(item.url)}</div>
+          </div>
+          <span class="text-[10px] text-slate-500 shrink-0">${item.time}</span>
+        </div>
+      `).join('');
+    }
+
+    function clearHistory() {
+      state.historyLog = [];
+      saveState();
+      renderHistoryList();
+      showToast('Browsing history cleared');
+    }
+
+    function setLoading(isLoading) {
+      const bar = document.getElementById('browser-loading-bar');
+      if (!bar) return;
+      if (isLoading) bar.classList.remove('hidden');
+      else bar.classList.add('hidden');
+    }
+
+    /*************************************************************************
+     * 2. BROWSER ENGINE (TABS, HISTORY, URL PARSER, MULTI-ENGINE SITE LOADER)
+     *************************************************************************/
+    function generateId() {
+      return 'tab_' + Math.random().toString(36).substring(2, 9);
+    }
+
+    function getDefaultViewModeForUrl(url) {
+      try {
+        const host = new URL(url).hostname.toLowerCase();
+        if (DIRECT_IFRAME_PREFERRED.some(d => host === d || host.endsWith('.' + d))) {
+          return 'direct';
+        }
+      } catch {}
+      return 'proxy';
+    }
+
+    function getMetaForUrl(url) {
+      if (url === 'nebula://home') return { title: 'New Tab', icon: '✨' };
+      if (url === 'nebula://games') return { title: 'Arcade Hub', icon: '🎮' };
+      if (url === 'nebula://music') return { title: 'Synth Studio', icon: '🎧' };
+      if (url.startsWith('nebula://search?q=')) {
+        const q = decodeURIComponent(url.replace('nebula://search?q=', ''));
+        return { title: `${q} - Nebula Search`, icon: '🔍' };
+      }
+      try {
+        const u = new URL(url);
+        const host = u.hostname.replace(/^www\./, '');
+        return {
+          title: host,
+          icon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`
+        };
+      } catch {
+        return { title: url, icon: '🌐' };
+      }
+    }
+
+    function parseInputToUrl(raw) {
+      const input = raw.trim();
+      if (!input) return 'nebula://home';
+      if (input.startsWith('nebula://')) return input;
+      if (input.startsWith('http://') || input.startsWith('https://')) return input;
+      const domainPattern = /^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(:\d+)?(\/.*)?$/;
+      if (domainPattern.test(input) && !input.includes(' ')) {
+        return 'https://' + input;
+      }
+      return 'nebula://search?q=' + encodeURIComponent(input);
+    }
+
+    function createTab(url = 'nebula://home', activate = true) {
+      const id = generateId();
+      const meta = getMetaForUrl(url);
+      const tab = {
+        id,
+        url,
+        title: meta.title,
+        icon: meta.icon,
+        history: [url],
+        historyIndex: 0,
+        viewMode: getDefaultViewModeForUrl(url),
+        zoom: 100
+      };
+      state.tabs.push(tab);
+      if (activate) {
+        state.activeTabId = id;
+      }
+      renderBrowserChrome();
+      renderViewport();
+      return tab;
+    }
+
+    function closeTab(id, e) {
+      if (e) e.stopPropagation();
+      const idx = state.tabs.findIndex(t => t.id === id);
+      if (idx === -1) return;
+      state.tabs.splice(idx, 1);
+      if (state.tabs.length === 0) {
+        createTab('nebula://home', true);
+        return;
+      }
+      if (state.activeTabId === id) {
+        const nextTab = state.tabs[Math.min(idx, state.tabs.length - 1)];
+        state.activeTabId = nextTab.id;
+      }
+      renderBrowserChrome();
+      renderViewport();
+    }
+
+    function switchTab(id) {
+      if (state.activeTabId === id) return;
+      state.activeTabId = id;
+      stopActiveGameLoop();
+      renderBrowserChrome();
+      renderViewport();
+    }
+
+    function openOrSwitchApp(nebulaUrl) {
+      const existing = state.tabs.find(t => t.url === nebulaUrl);
+      if (existing) {
+        switchTab(existing.id);
+      } else {
+        createTab(nebulaUrl, true);
+      }
+    }
+
+    function getActiveTab() {
+      return state.tabs.find(t => t.id === state.activeTabId);
+    }
+
+    function navigateActive(rawInput) {
+      const tab = getActiveTab();
+      if (!tab) return;
+      const targetUrl = parseInputToUrl(rawInput);
+      const meta = getMetaForUrl(targetUrl);
+
+      tab.history = tab.history.slice(0, tab.historyIndex + 1);
+      tab.history.push(targetUrl);
+      tab.historyIndex = tab.history.length - 1;
+      tab.url = targetUrl;
+      tab.title = meta.title;
+      tab.icon = meta.icon;
+      tab.viewMode = getDefaultViewModeForUrl(targetUrl);
+
+      if (!targetUrl.startsWith('nebula://')) {
+        state.historyLog.unshift({
+          title: meta.title,
+          url: targetUrl,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        saveState();
+      }
+
+      stopActiveGameLoop();
+      renderBrowserChrome();
+      renderViewport();
+    }
+
+    function setTabViewMode(mode) {
+      const tab = getActiveTab();
+      if (!tab) return;
+      tab.viewMode = mode;
+      renderViewport();
+    }
+
+    function adjustTabZoom(delta) {
+      const tab = getActiveTab();
+      if (!tab) return;
+      if (delta === 0) tab.zoom = 100;
+      else tab.zoom = Math.max(60, Math.min(160, (tab.zoom || 100) + delta));
+      renderViewport();
+    }
+
+    function goBack() {
+      const tab = getActiveTab();
+      if (!tab || tab.historyIndex <= 0) return;
+      tab.historyIndex--;
+      tab.url = tab.history[tab.historyIndex];
+      const meta = getMetaForUrl(tab.url);
+      tab.title = meta.title;
+      tab.icon = meta.icon;
+      stopActiveGameLoop();
+      renderBrowserChrome();
+      renderViewport();
+    }
+
+    function goForward() {
+      const tab = getActiveTab();
+      if (!tab || tab.historyIndex >= tab.history.length - 1) return;
+      tab.historyIndex++;
+      tab.url = tab.history[tab.historyIndex];
+      const meta = getMetaForUrl(tab.url);
+      tab.title = meta.title;
+      tab.icon = meta.icon;
+      stopActiveGameLoop();
+      renderBrowserChrome();
+      renderViewport();
+    }
+
+    function reloadTab() {
+      renderViewport();
+      showToast('Reloading page...');
+    }
+
+    function toggleBookmarkCurrent() {
+      const tab = getActiveTab();
+      if (!tab) return;
+      const existingIdx = state.bookmarks.findIndex(b => b.url === tab.url);
+      if (existingIdx >= 0) {
+        state.bookmarks.splice(existingIdx, 1);
+        showToast('Removed from bookmarks');
+      } else {
+        state.bookmarks.push({ title: tab.title, url: tab.url, icon: tab.icon });
+        showToast('Added to bookmarks');
+      }
+      saveState();
+      renderBrowserChrome();
+    }
+
+    function handleOmniboxSubmit() {
+      const val = document.getElementById('omnibox-input').value;
+      document.getElementById('omnibox-suggestions').classList.add('hidden');
+      navigateActive(val);
+    }
+
+    /*************************************************************************
+     * 3. RENDER CHROME (TABS, OMNIBOX, BOOKMARKS)
+     *************************************************************************/
+    function renderBrowserChrome() {
+      const tabsEl = document.getElementById('tabs-container');
+      const activeTab = getActiveTab();
+
+      tabsEl.innerHTML = state.tabs.map(t => {
+        const isActive = t.id === state.activeTabId;
+        const iconHtml = t.icon.startsWith('http')
+          ? `<img src="${escapeAttr(t.icon)}" onerror="this.style.display='none'" class="w-3.5 h-3.5 rounded-sm shrink-0" />`
+          : `<span class="text-xs shrink-0">${t.icon}</span>`;
+        return `
+          <div onclick="switchTab('${t.id}')" class="tab-item group flex items-center gap-2 px-3 py-1.5 rounded-xl border border-transparent cursor-pointer min-w-[125px] max-w-[210px] ${isActive ? 'active text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}">
+            ${iconHtml}
+            <span class="text-xs font-medium truncate flex-1">${escapeHtml(t.title)}</span>
+            <button onclick="closeTab('${t.id}', event)" class="opacity-60 group-hover:opacity-100 hover:bg-white/15 rounded-md p-0.5 text-[10px] leading-none transition">✕</button>
+          </div>
+        `;
+      }).join('');
+
+      if (activeTab) {
+        const omnibox = document.getElementById('omnibox-input');
+        if (document.activeElement !== omnibox) {
+          omnibox.value = activeTab.url === 'nebula://home' ? '' : activeTab.url;
+        }
+        document.getElementById('btn-back').disabled = activeTab.historyIndex <= 0;
+        document.getElementById('btn-forward').disabled = activeTab.historyIndex >= activeTab.history.length - 1;
+
+        const isBookmarked = state.bookmarks.some(b => b.url === activeTab.url);
+        const bmBtn = document.getElementById('btn-bookmark');
+        bmBtn.innerHTML = isBookmarked
+          ? `<svg class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><path d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"/></svg>`
+          : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"/></svg>`;
+      }
+
+      const bmBar = document.getElementById('bookmarks-bar');
+      bmBar.innerHTML = state.bookmarks.map(b => {
+        const bIcon = b.icon && b.icon.startsWith('http')
+          ? `<img src="${escapeAttr(b.icon)}" class="w-3.5 h-3.5 rounded-sm" />`
+          : `<span>${b.icon || '🌐'}</span>`;
+        return `
+          <button onclick="navigateActive('${escapeAttr(b.url)}')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition shrink-0">
+            ${bIcon}
+            <span>${escapeHtml(b.title)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    /*************************************************************************
+     * 4. VIEWPORT ROUTER (HOME, SEARCH, WEB IFRAME, ARCADE, MUSIC STUDIO)
+     *************************************************************************/
+    function renderViewport() {
+      const container = document.getElementById('viewport-container');
+      const tab = getActiveTab();
+      if (!tab) return;
+      setLoading(false);
+
+      if (tab.url === 'nebula://home') {
+        renderHomeView(container);
+      } else if (tab.url === 'nebula://games') {
+        renderGamesHubView(container);
+      } else if (tab.url === 'nebula://music') {
+        renderMusicStudioView(container);
+      } else if (tab.url.startsWith('nebula://search?q=')) {
+        const query = decodeURIComponent(tab.url.replace('nebula://search?q=', ''));
+        renderSearchView(container, query);
+      } else {
+        renderUniversalWebView(container, tab);
+      }
+    }
+
+    /* ---------------- 4A. NEBULA://HOME NEW TAB DASHBOARD ---------------- */
+    function renderHomeView(container) {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const dateStr = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+
+      const speedDial = [
+        { title: 'Arcade Hub', subtitle: '4 Built-in Games', url: 'nebula://games', icon: '🎮', accent: 'from-violet-500/20 to-fuchsia-500/20 border-violet-500/30' },
+        { title: 'Synth Studio', subtitle: 'Lo-Fi & Synthwave', url: 'nebula://music', icon: '🎧', accent: 'from-cyan-500/20 to-blue-500/20 border-cyan-500/30' },
+        { title: 'Wikipedia', subtitle: 'Free Encyclopedia', url: 'https://en.wikipedia.org/wiki/Main_Page', icon: '📚', accent: 'from-slate-500/20 to-slate-400/20 border-white/15' },
+        { title: 'Hacker News', subtitle: 'Tech & Startup Feed', url: 'https://news.ycombinator.com', icon: '🧡', accent: 'from-orange-500/20 to-amber-500/20 border-orange-500/30' },
+        { title: 'BBC News', subtitle: 'Global Headlines', url: 'https://www.bbc.com/news', icon: '📰', accent: 'from-rose-500/20 to-red-500/20 border-rose-500/30' },
+        { title: 'NASA', subtitle: 'Space & Exploration', url: 'https://www.nasa.gov', icon: '🚀', accent: 'from-indigo-500/20 to-blue-500/20 border-indigo-500/30' },
+        { title: 'OpenStreetMap', subtitle: 'Interactive World Map', url: 'https://www.openstreetmap.org/export/embed.html', icon: '🗺️', accent: 'from-emerald-500/20 to-teal-500/20 border-emerald-500/30' },
+        { title: 'MDN Web Docs', subtitle: 'Developer Reference', url: 'https://developer.mozilla.org/en-US/', icon: '💻', accent: 'from-sky-500/20 to-cyan-500/20 border-sky-500/30' }
+      ];
+
+      container.innerHTML = `
+        <div class="flex-1 overflow-y-auto px-4 py-8 md:py-12 flex flex-col items-center">
+          <div class="w-full max-w-4xl space-y-8 my-auto">
+            <div class="text-center space-y-2">
+              <div id="home-clock" class="text-5xl md:text-7xl font-display font-bold tracking-tight text-white drop-shadow-lg">
+                ${timeStr}
+              </div>
+              <div class="text-xs md:text-sm font-medium text-slate-300 tracking-wide uppercase">
+                ${dateStr} • Nebula Browser & OS
+              </div>
+            </div>
+
+            <form onsubmit="event.preventDefault(); navigateActive(document.getElementById('home-search-input').value);" class="relative max-w-2xl mx-auto">
+              <div class="glass-panel rounded-2xl p-1.5 border border-white/15 focus-within:border-accent shadow-2xl flex items-center gap-2 transition">
+                <span class="pl-3.5 text-accent text-lg">🔍</span>
+                <input
+                  id="home-search-input"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Search anything on the web or enter any website URL..."
+                  class="flex-1 bg-transparent text-sm md:text-base text-white placeholder-slate-400 py-2.5 focus:outline-none"
+                />
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-accent hover:opacity-90 text-white text-xs md:text-sm font-semibold shadow-lg transition">
+                  Search
+                </button>
+              </div>
+            </form>
+
+            <div class="space-y-3">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Apps & Quick Launch</span>
+                <span class="text-[11px] text-slate-500">Multi-Engine Proxy Ready</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                ${speedDial.map(item => `
+                  <button onclick="navigateActive('${escapeAttr(item.url)}')" class="glass-panel bg-gradient-to-br ${item.accent} hover:scale-[1.02] active:scale-[0.99] rounded-2xl p-4 border text-left transition flex flex-col justify-between gap-3 group">
+                    <div class="flex items-center justify-between">
+                      <span class="text-2xl group-hover:scale-110 transition">${item.icon}</span>
+                      <span class="text-xs text-slate-400 group-hover:text-white transition">↗</span>
+                    </div>
+                    <div>
+                      <div class="text-sm font-display font-bold text-white truncate">${escapeHtml(item.title)}</div>
+                      <div class="text-[11px] text-slate-300/80 truncate">${escapeHtml(item.subtitle)}</div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ---------------- 4B. MULTI-SOURCE LIVE SEARCH ENGINE ---------------- */
+    async function renderSearchView(container, query) {
+      setLoading(true);
+      container.innerHTML = `
+        <div class="flex-1 overflow-y-auto px-4 py-6">
+          <div class="max-w-4xl mx-auto space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
+              <div>
+                <div class="text-xs text-accent font-semibold uppercase tracking-wider">Nebula Multi-Source Search</div>
+                <h2 class="text-xl font-display font-bold text-white">Results for "${escapeHtml(query)}"</h2>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="navigateActive('https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(query)}')" class="px-3 py-1.5 rounded-xl bg-accent/20 hover:bg-accent text-accent hover:text-white text-xs font-semibold transition">Browse Wikipedia</button>
+                <a href="https://duckduckgo.com/?q=${encodeURIComponent(query)}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-200 transition">DuckDuckGo ↗</a>
+                <a href="https://www.google.com/search?q=${encodeURIComponent(query)}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-200 transition">Google ↗</a>
+              </div>
+            </div>
+
+            <div id="search-results-body" class="space-y-4">
+              <div class="glass-panel rounded-2xl p-6 border border-white/10 flex items-center gap-3 text-sm text-slate-300">
+                <span class="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin"></span>
+                <span>Querying Wikipedia, DuckDuckGo Instant Answers, and Hacker News web indices...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const resultsEl = document.getElementById('search-results-body');
+      try {
+        const [wikiRes, ddgRes, hnRes] = await Promise.allSettled([
+          fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json&origin=*&srlimit=6`).then(r => r.json()),
+          fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`).then(r => r.json()),
+          fetch(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=5`).then(r => r.json())
+        ]);
+
+        setLoading(false);
+        const wikiHits = wikiRes.status === 'fulfilled' ? (wikiRes.value?.query?.search || []) : [];
+        const ddgData = ddgRes.status === 'fulfilled' ? ddgRes.value : null;
+        const hnHits = hnRes.status === 'fulfilled' ? (hnRes.value?.hits || []).filter(h => h.url) : [];
+
+        let html = '';
+
+        if (ddgData && ddgData.AbstractText) {
+          const sourceUrl = ddgData.AbstractURL || `https://en.wikipedia.org/wiki/${encodeURIComponent(query)}`;
+          html += `
+            <div class="glass-panel rounded-2xl p-5 border border-accent/40 bg-accent/5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-accent">✨ Instant Knowledge Panel • ${escapeHtml(ddgData.AbstractSource || 'Reference')}</span>
+                <button onclick="navigateActive('${escapeAttr(sourceUrl)}')" class="px-3 py-1 rounded-lg bg-accent text-white text-xs font-semibold hover:opacity-90 transition">Open Source Site →</button>
+              </div>
+              <h3 class="text-lg font-display font-bold text-white">${escapeHtml(ddgData.Heading || query)}</h3>
+              <p class="text-sm text-slate-200 leading-relaxed selectable">${escapeHtml(ddgData.AbstractText)}</p>
+            </div>
+          `;
+        }
+
+        if (hnHits.length > 0) {
+          html += `<div class="text-xs font-semibold uppercase tracking-wider text-slate-400 pt-1">Live Web Pages & Tech Articles</div>`;
+          html += hnHits.map(hit => {
+            let domain = '';
+            try { domain = new URL(hit.url).hostname.replace(/^www\./, ''); } catch {}
+            return `
+              <div class="glass-panel hover:bg-white/10 rounded-2xl p-4 border border-white/10 transition space-y-1.5">
+                <div class="flex items-center gap-2 text-xs text-slate-400">
+                  <img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32" onerror="this.style.display='none'" class="w-4 h-4 rounded-sm" />
+                  <span class="font-mono truncate">${escapeHtml(hit.url)}</span>
+                </div>
+                <h3 onclick="navigateActive('${escapeAttr(hit.url)}')" class="text-base font-display font-bold text-cyan-300 hover:underline cursor-pointer">
+                  ${escapeHtml(hit.title)}
+                </h3>
+                <div class="pt-1 flex items-center gap-2">
+                  <button onclick="navigateActive('${escapeAttr(hit.url)}')" class="px-3 py-1 rounded-lg bg-accent/20 hover:bg-accent text-accent hover:text-white text-xs font-semibold transition">
+                    Load Site in Browser →
+                  </button>
+                  <a href="${escapeAttr(hit.url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-400 transition">External ↗</a>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        if (wikiHits.length > 0) {
+          html += `<div class="text-xs font-semibold uppercase tracking-wider text-slate-400 pt-2">Encyclopedia & Reference Pages</div>`;
+          html += wikiHits.map(item => {
+            const pageUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(item.title.replace(/ /g, '_'))}`;
+            return `
+              <div class="glass-panel hover:bg-white/10 rounded-2xl p-4 border border-white/10 transition space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs text-slate-400 font-mono truncate">${pageUrl}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-md bg-white/5 text-slate-300 shrink-0">${item.wordcount} words</span>
+                </div>
+                <h3 onclick="navigateActive('${escapeAttr(pageUrl)}')" class="text-base font-display font-bold text-accent hover:underline cursor-pointer">
+                  ${escapeHtml(item.title)}
+                </h3>
+                <p class="text-xs md:text-sm text-slate-300 leading-relaxed selectable">${item.snippet}...</p>
+                <div class="pt-1 flex items-center gap-2">
+                  <button onclick="navigateActive('${escapeAttr(pageUrl)}')" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-accent text-xs font-medium text-white transition">
+                    Open Page in Tab
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        if (!html) {
+          html = `
+            <div class="glass-panel rounded-2xl p-6 border border-white/10 text-center space-y-3">
+              <div class="text-3xl">🌐</div>
+              <div class="text-base font-semibold text-white">No instant matches for "${escapeHtml(query)}"</div>
+              <p class="text-xs text-slate-400">Enter any website domain directly in the top bar (e.g., <code class="text-accent">bbc.com</code>, <code class="text-accent">nasa.gov</code>, <code class="text-accent">github.com</code>) and Nebula's Universal Proxy Engine will render it live!</p>
+            </div>
+          `;
+        }
+
+        resultsEl.innerHTML = html;
+      } catch (err) {
+        setLoading(false);
+        resultsEl.innerHTML = `
+          <div class="glass-panel rounded-2xl p-6 border border-rose-500/30 space-y-2">
+            <h3 class="text-base font-bold text-white">Network Search Notice</h3>
+            <p class="text-xs text-slate-300">Unable to reach search indices right now. You can still navigate directly to any URL or use the Arcade and Music Studio.</p>
+          </div>
+        `;
+      }
+    }
+
+    /* ---------------- 4C. UNIVERSAL MULTI-ENGINE WEB VIEWER ---------------- */
+    window.addEventListener('message', event => {
+      if (event.data && event.data.type === 'NEBULA_NAVIGATE' && event.data.url) {
+        navigateActive(event.data.url);
+      } else if (event.data && event.data.type === 'NEBULA_TITLE' && event.data.title) {
+        const tab = getActiveTab();
+        if (tab && !tab.url.startsWith('nebula://')) {
+          tab.title = event.data.title.slice(0, 42);
+          renderBrowserChrome();
+        }
+      }
+    });
+
+    function rewriteProxiedHtml(rawHtml, targetUrl) {
+      let baseUrl = targetUrl;
+      let originUrl = '';
+      try {
+        originUrl = new URL(targetUrl).origin;
+      } catch (e) {
+        originUrl = targetUrl;
+      }
+
+      let cleaned = rawHtml.replace(/<meta[^>]*http-equiv=["']?(Content-Security-Policy|X-Frame-Options)["']?[^>]*>/gi, '');
+
+      cleaned = cleaned.replace(/\b(src|href|action|poster)=["']\/(?!\/)([^"']*)["']/gi, (_, attr, path) => {
+        return `${attr}="${originUrl}/${path}"`;
+      });
+      cleaned = cleaned.replace(/url\(\s*["']?\/(?!\/)([^"')]+)["']?\s*\)/gi, (_, path) => {
+        return `url("${originUrl}/${path}")`;
+      });
+      cleaned = cleaned.replace(/\bsrcset=["']([^"']+)["']/gi, (_, srcsetVal) => {
+        const rewrittenSet = srcsetVal.split(',').map(entry => {
+          const parts = entry.trim().split(/\s+/);
+          if (parts[0] && parts[0].startsWith('/') && !parts[0].startsWith('//')) {
+            parts[0] = originUrl + parts[0];
+          }
+          return parts.join(' ');
+        }).join(', ');
+        return `srcset="${rewrittenSet}"`;
+      });
+
+      const bridgeScript = `
+        <base href="${escapeAttr(baseUrl)}" target="_self" />
+        <style>
+          html, body { pointer-events: auto !important; overflow: auto !important; user-select: auto !important; }
+        </style>
+        <script>
+          (function() {
+            const TARGET_URL = ${JSON.stringify(baseUrl)};
+            const TARGET_ORIGIN = ${JSON.stringify(originUrl)};
+            try {
+              const origPush = history.pushState.bind(history);
+              const origReplace = history.replaceState.bind(history);
+              history.pushState = function(s, t, u) { try { return origPush(s, t, u); } catch(e) {} };
+              history.replaceState = function(s, t, u) { try { return origReplace(s, t, u); } catch(e) {} };
+            } catch (e) {}
+
+            window.addEventListener('load', function() {
+              if (document.title) {
+                window.parent.postMessage({ type: 'NEBULA_TITLE', title: document.title }, '*');
+              }
+              setTimeout(function() {
+                document.querySelectorAll('div, section, aside').forEach(function(el) {
+                  const st = window.getComputedStyle(el);
+                  if ((st.position === 'fixed' || st.position === 'absolute') &&
+                      parseInt(st.zIndex, 10) > 50 &&
+                      el.offsetWidth >= window.innerWidth * 0.85 &&
+                      el.offsetHeight >= window.innerHeight * 0.85 &&
+                      el.innerText.trim().length < 400) {
+                    el.style.pointerEvents = 'none';
+                    el.style.display = 'none';
+                  }
+                });
+                document.body.style.overflow = 'auto';
+                document.documentElement.style.overflow = 'auto';
+              }, 800);
+            });
+            const origFetch = window.fetch;
+            window.fetch = function(input, init) {
+              try {
+                if (typeof input === 'string' && input.startsWith('/')) {
+                  input = '/proxy?url=' + encodeURIComponent(TARGET_ORIGIN + input);
+                }
+              } catch (e) {}
+              return origFetch.call(this, input, init);
+            };
+            document.addEventListener('click', function(e) {
+              const anchor = e.target.closest('a[href]');
+              if (!anchor) return;
+              const rawHref = anchor.getAttribute('href');
+              if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+              e.preventDefault();
+              try {
+                const resolved = new URL(rawHref, TARGET_URL).href;
+                window.parent.postMessage({ type: 'NEBULA_NAVIGATE', url: resolved }, '*');
+              } catch (err) {}
+            }, true);
+            document.addEventListener('submit', function(e) {
+              const form = e.target;
+              if (!form || !form.action) return;
+              e.preventDefault();
+              try {
+                const formData = new FormData(form);
+                const params = new URLSearchParams(formData).toString();
+                const actionUrl = new URL(form.getAttribute('action') || '', TARGET_URL);
+                if ((form.method || 'get').toLowerCase() === 'get' && params) {
+                  actionUrl.search = (actionUrl.search ? actionUrl.search + '&' : '') + params;
+                }
+                window.parent.postMessage({ type: 'NEBULA_NAVIGATE', url: actionUrl.href }, '*');
+              } catch (err) {}
+            }, true);
+          })();
+        <\/script>
+      `;
+
+      if (/<head[^>]*>/i.test(cleaned)) {
+        cleaned = cleaned.replace(/<head[^>]*>/i, match => match + bridgeScript);
+      } else {
+        cleaned = bridgeScript + cleaned;
+      }
+      return cleaned;
+    }
+
+    async function fetchHtmlViaProxyCascade(targetUrl) {
+      const fetchWithTimeout = async (url, options = {}, ms = 4500) => {
+        const controller = new AbortController();
+        const id = setTimeout(() => controller.abort(), ms);
+        try {
+          const res = await fetch(url, { ...options, signal: controller.signal });
+          clearTimeout(id);
+          return res;
+        } catch (err) {
+          clearTimeout(id);
+          throw err;
+        }
+      };
+
+      if (window.location.protocol.startsWith('http')) {
+        try {
+          const localRes = await fetchWithTimeout(`/proxy?url=${encodeURIComponent(targetUrl)}`, {}, 10000);
+          if (localRes.ok) {
+            const localHtml = await localRes.text();
+            if (localHtml && localHtml.trim().length > 60) {
+              return localHtml;
+            }
+          }
+        } catch (e) {}
+      }
+
+      const endpoints = [
+        async () => {
+          const res = await fetchWithTimeout(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`);
+          if (!res.ok) throw new Error('CodeTabs failed');
+          const text = await res.text();
+          if (!text || text.trim().length < 60) throw new Error('Empty payload');
+          return text;
+        },
+        async () => {
+          const res = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`);
+          if (!res.ok) throw new Error('AllOrigins raw failed');
+          const text = await res.text();
+          if (!text || text.trim().length < 60) throw new Error('Empty payload');
+          return text;
+        },
+        async () => {
+          const res = await fetchWithTimeout(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`);
+          if (!res.ok) throw new Error('AllOrigins json failed');
+          const data = await res.json();
+          if (!data || !data.contents || data.contents.length < 60) throw new Error('Empty payload');
+          return data.contents;
+        },
+        async () => {
+          const res = await fetchWithTimeout(`https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`);
+          if (!res.ok) throw new Error('CorsProxy failed');
+          const text = await res.text();
+          if (!text || text.trim().length < 60) throw new Error('Empty payload');
+          return text;
+        }
+      ];
+
+      try {
+        return await Promise.any(endpoints.map(fn => fn()));
+      } catch (aggErr) {
+        throw new Error('All proxy gateways blocked or timed out.');
+      }
+    }
+
+    function renderVisualSiteFallback(stage, tab) {
+      setLoading(false);
+      let host = tab.url;
+      try { host = new URL(tab.url).hostname.replace(/^www\./, ''); } catch {}
+      stage.className = 'relative flex-1 w-full h-full bg-[#090d16] flex items-center justify-center p-6 overflow-y-auto';
+      stage.innerHTML = `
+        <div class="glass-panel rounded-3xl p-8 border border-white/15 max-w-lg w-full text-center space-y-5 shadow-2xl">
+          <div class="w-16 h-16 rounded-2xl bg-accent/20 border border-accent/40 flex items-center justify-center mx-auto text-3xl">
+            🚀
+          </div>
+          <div class="space-y-2">
+            <h3 class="text-xl font-display font-bold text-white">${escapeHtml(host)}</h3>
+            <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+              This site uses strict anti-embed protections (<code class="text-accent">X-Frame-Options</code>) that block inside-tab previews.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <a href="${escapeAttr(tab.url)}" target="_blank" rel="noopener" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-accent hover:opacity-90 text-white text-sm font-semibold shadow-lg transition">
+              Launch ${escapeHtml(host)} in Full Window ↗
+            </a>
+            <button onclick="setTabViewMode('direct')" class="w-full sm:w-auto px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-slate-200 transition">
+              Force Direct Frame
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function renderUniversalWebView(container, tab) {
+      const mode = tab.viewMode || 'proxy';
+      const zoom = tab.zoom || 100;
+
+      container.innerHTML = `
+        <div class="flex-1 flex flex-col w-full h-full relative">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-900/95 border-b border-white/10 text-xs text-slate-300 shrink-0">
+            <div class="flex items-center gap-1 bg-black/40 p-0.5 rounded-xl border border-white/10">
+              <button onclick="setTabViewMode('proxy')" class="px-2.5 py-1 rounded-lg font-medium transition ${mode === 'proxy' ? 'bg-accent text-white shadow' : 'text-slate-400 hover:text-white'}">
+                ⚡ Live Site Proxy
+              </button>
+              <button onclick="setTabViewMode('direct')" class="px-2.5 py-1 rounded-lg font-medium transition ${mode === 'direct' ? 'bg-accent text-white shadow' : 'text-slate-400 hover:text-white'}">
+                🌐 Direct Embed
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <div class="hidden sm:flex items-center gap-1 bg-white/5 rounded-lg px-1.5 py-0.5 border border-white/10">
+                <button onclick="adjustTabZoom(-10)" class="px-1.5 hover:text-white" title="Zoom Out">−</button>
+                <button onclick="adjustTabZoom(0)" class="px-1 text-[11px] font-mono text-slate-300 hover:text-white" title="Reset Zoom">${zoom}%</button>
+                <button onclick="adjustTabZoom(10)" class="px-1.5 hover:text-white" title="Zoom In">+</button>
+              </div>
+              <a href="${escapeAttr(tab.url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-accent/20 hover:bg-accent border border-accent/40 text-white font-medium transition">
+                Open External ↗
+              </a>
+            </div>
+          </div>
+
+          <div id="web-stage" class="relative flex-1 w-full h-full bg-white overflow-hidden"></div>
+        </div>
+      `;
+
+      const stage = document.getElementById('web-stage');
+      const scaleStyle = zoom !== 100
+        ? `transform: scale(${zoom / 100}); transform-origin: 0 0; width: ${10000 / zoom}%; height: ${10000 / zoom}%;`
+        : `width: 100%; height: 100%;`;
+
+      if (mode === 'direct') {
+        stage.className = 'relative flex-1 w-full h-full bg-white overflow-hidden';
+        stage.innerHTML = `
+          <iframe
+            src="${escapeAttr(tab.url)}"
+            style="${scaleStyle}"
+            class="border-0 bg-white"
+            allow="autoplay; fullscreen; gamepad; microphone; camera; clipboard-read; clipboard-write"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-presentation allow-pointer-lock"
+            referrerpolicy="no-referrer"
+          ></iframe>
+        `;
+        return;
+      }
+
+      setLoading(true);
+      stage.className = 'relative flex-1 w-full h-full bg-[#0b0f19] flex items-center justify-center';
+      stage.innerHTML = `
+        <div class="glass-panel rounded-2xl p-6 border border-white/10 flex flex-col items-center gap-3 text-center max-w-sm">
+          <div class="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin"></div>
+          <div class="text-sm font-semibold text-white">Loading Full Website...</div>
+          <div class="text-xs text-slate-400 font-mono truncate w-full">${escapeHtml(tab.url)}</div>
+        </div>
+      `;
+
+      try {
+        const rawHtml = await fetchHtmlViaProxyCascade(tab.url);
+        const rewritten = rewriteProxiedHtml(rawHtml, tab.url);
+        setLoading(false);
+
+        stage.className = 'relative flex-1 w-full h-full bg-white overflow-hidden';
+        const iframe = document.createElement('iframe');
+        iframe.style.cssText = scaleStyle;
+        iframe.className = 'border-0 bg-white';
+        iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad; microphone; camera; clipboard-read; clipboard-write');
+        iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-presentation allow-pointer-lock');
+        iframe.srcdoc = rewritten;
+        stage.innerHTML = '';
+        stage.appendChild(iframe);
+      } catch (err) {
+        renderVisualSiteFallback(stage, tab);
+      }
+    }
+
+    /*************************************************************************
+     * 5. ARCADE GAMES HUB (4 COMPLETE 60FPS HTML5 CANVAS GAMES)
+     *************************************************************************/
+    let activeGameCleanup = null;
+
+    function stopActiveGameLoop() {
+      if (typeof activeGameCleanup === 'function') {
+        activeGameCleanup();
+        activeGameCleanup = null;
+      }
+    }
+
+    function renderGamesHubView(container) {
+      stopActiveGameLoop();
+      if (state.activeGame) {
+        renderActiveGameStage(container, state.activeGame);
+        return;
+      }
+
+      const games = [
+        {
+          id: 'snake',
+          title: 'Neon Snake',
+          badge: 'Classic Grid',
+          icon: '🐍',
+          desc: 'Eat glowing energy orbs, grow your cyber serpent, and avoid walls or your own tail.',
+          controls: 'Arrow Keys / WASD or On-Screen D-Pad',
+          best: state.highScores.snake
+        },
+        {
+          id: 'breaker',
+          title: 'Cyber Brick Breaker',
+          badge: 'Arcade Physics',
+          icon: '🧱',
+          desc: 'Shatter neon synth blocks with particle explosions and dynamic paddle deflection angles.',
+          controls: 'Mouse / Touch Drag or Left/Right Arrows',
+          best: state.highScores.breaker
+        },
+        {
+          id: 'shooter',
+          title: 'Starfield Defender',
+          badge: 'Space Shooter',
+          icon: '🚀',
+          desc: 'Pilot your starfighter through asteroid & drone waves with rapid twin plasma cannons.',
+          controls: 'Mouse/Touch Move + Auto-Fire (or Arrows + Space)',
+          best: state.highScores.shooter
+        },
+        {
+          id: 'g2048',
+          title: '2048 Quantum Glass',
+          badge: 'Brain Puzzle',
+          icon: '🔢',
+          desc: 'Slide and merge luminous energy tiles to reach the 2048 quantum core.',
+          controls: 'Arrow Keys / WASD or Swipe / Tap Buttons',
+          best: state.highScores.g2048
+        }
+      ];
+
+      container.innerHTML = `
+        <div class="flex-1 overflow-y-auto px-4 py-6 md:py-8">
+          <div class="max-w-5xl mx-auto space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-4">
+              <div>
+                <div class="text-xs font-semibold uppercase tracking-wider text-accent">Nebula Arcade Engine</div>
+                <h1 class="text-2xl md:text-3xl font-display font-bold text-white">Built-In Arcade Hub</h1>
+              </div>
+              <p class="text-xs text-slate-400">All games run natively at 60 FPS with automatic high-score saving.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              ${games.map(g => `
+                <div class="glass-panel rounded-2xl p-6 border border-white/10 hover:border-accent/50 transition flex flex-col justify-between gap-4 group">
+                  <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                      <span class="px-2.5 py-1 rounded-lg bg-accent/20 text-accent text-xs font-semibold">${g.badge}</span>
+                      <span class="text-xs font-mono text-amber-400">🏆 Best: ${g.best}</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                      <span class="text-4xl group-hover:scale-110 transition">${g.icon}</span>
+                      <div>
+                        <h3 class="text-xl font-display font-bold text-white">${g.title}</h3>
+                        <div class="text-[11px] text-slate-400">${g.controls}</div>
+                      </div>
+                    </div>
+                    <p class="text-sm text-slate-300 leading-relaxed">${g.desc}</p>
+                  </div>
+                  <button onclick="launchGame('${g.id}')" class="w-full py-2.5 rounded-xl bg-accent hover:opacity-90 text-white font-semibold text-sm shadow-lg transition">
+                    Play ${g.title} ▶
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function launchGame(gameId) {
+      state.activeGame = gameId;
+      renderViewport();
+    }
+
+    function exitGameToHub() {
+      stopActiveGameLoop();
+      state.activeGame = null;
+      renderViewport();
+    }
+
+    function renderActiveGameStage(container, gameId) {
+      const titles = {
+        snake: '🐍 Neon Snake',
+        breaker: '🧱 Cyber Brick Breaker',
+        shooter: '🚀 Starfield Defender',
+        g2048: '🔢 2048 Quantum Glass'
+      };
+
+      container.innerHTML = `
+        <div class="flex-1 flex flex-col items-center justify-between px-4 py-3 overflow-y-auto">
+          <div class="w-full max-w-2xl flex items-center justify-between gap-2 mb-2">
+            <button onclick="exitGameToHub()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition">
+              ← Back to Arcade
+            </button>
+            <h2 class="text-base md:text-lg font-display font-bold text-white">${titles[gameId]}</h2>
+            <div class="flex items-center gap-3 text-xs font-mono">
+              <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-white">Score: <strong id="game-score" class="text-accent">0</strong></span>
+              <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-amber-400">Best: <strong id="game-best">${state.highScores[gameId] || 0}</strong></span>
+            </div>
+          </div>
+
+          <div id="game-mount" class="flex-1 w-full max-w-2xl flex flex-col items-center justify-center my-1"></div>
+
+          <div id="game-controls-bar" class="w-full max-w-2xl flex flex-wrap items-center justify-center gap-2 mt-2"></div>
+        </div>
+      `;
+
+      const mount = document.getElementById('game-mount');
+      const controlsBar = document.getElementById('game-controls-bar');
+
+      if (gameId === 'snake') initSnakeGame(mount, controlsBar);
+      else if (gameId === 'breaker') initBreakerGame(mount, controlsBar);
+      else if (gameId === 'shooter') initShooterGame(mount, controlsBar);
+      else if (gameId === 'g2048') init2048Game(mount, controlsBar);
+    }
+
+    function updateGameScoreUI(gameId, score) {
+      const scoreEl = document.getElementById('game-score');
+      const bestEl = document.getElementById('game-best');
+      if (scoreEl) scoreEl.textContent = score;
+      if (score > (state.highScores[gameId] || 0)) {
+        state.highScores[gameId] = score;
+        saveState();
+        if (bestEl) bestEl.textContent = score;
+      }
+    }
+
+    /* ---------------- GAME 1: NEON SNAKE ---------------- */
+    function initSnakeGame(mount, controlsBar) {
+      mount.innerHTML = `<canvas id="snake-canvas" width="440" height="440" class="game-canvas max-w-full max-h-[62vh] aspect-square"></canvas>`;
+      controlsBar.innerHTML = `
+        <button onclick="window._snakeDir(0,-1)" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">↑</button>
+        <button onclick="window._snakeDir(-1,0)" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">←</button>
+        <button onclick="window._snakeDir(0,1)" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">↓</button>
+        <button onclick="window._snakeDir(1,0)" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">→</button>
+        <button onclick="window._snakeReset()" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold ml-2">Restart</button>
+      `;
+
+      const canvas = document.getElementById('snake-canvas');
+      const ctx = canvas.getContext('2d');
+      const grid = 20;
+      const tileCount = canvas.width / grid;
+
+      let snake, dir, nextDir, food, score, gameOver, timer;
+
+      function reset() {
+        snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+        dir = { x: 1, y: 0 };
+        nextDir = { x: 1, y: 0 };
+        score = 0;
+        gameOver = false;
+        updateGameScoreUI('snake', 0);
+        spawnFood();
+      }
+
+      function spawnFood() {
+        food = {
+          x: Math.floor(Math.random() * tileCount),
+          y: Math.floor(Math.random() * tileCount)
+        };
+      }
+
+      window._snakeDir = (x, y) => {
+        if (dir.x === -x && dir.y === -y) return;
+        nextDir = { x, y };
+      };
+      window._snakeReset = reset;
+
+      function onKey(e) {
+        if (['ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); window._snakeDir(0, -1); }
+        else if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); window._snakeDir(0, 1); }
+        else if (['ArrowLeft', 'a', 'A'].includes(e.key)) { e.preventDefault(); window._snakeDir(-1, 0); }
+        else if (['ArrowRight', 'd', 'D'].includes(e.key)) { e.preventDefault(); window._snakeDir(1, 0); }
+      }
+      window.addEventListener('keydown', onKey);
+
+      function step() {
+        if (!gameOver) {
+          dir = nextDir;
+          const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+          if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount ||
+              snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+            gameOver = true;
+          } else {
+            snake.unshift(head);
+            if (head.x === food.x && head.y === food.y) {
+              score += 10;
+              updateGameScoreUI('snake', score);
+              spawnFood();
+            } else {
+              snake.pop();
+            }
+          }
+        }
+        draw();
+      }
+
+      function draw() {
+        ctx.fillStyle = '#060913';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        for (let i = 0; i < tileCount; i++) {
+          ctx.beginPath(); ctx.moveTo(i * grid, 0); ctx.lineTo(i * grid, canvas.height); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i * grid); ctx.lineTo(canvas.width, i * grid); ctx.stroke();
+        }
+
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = '#f43f5e';
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(food.x * grid + grid / 2, food.y * grid + grid / 2, grid * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+
+        snake.forEach((seg, i) => {
+          ctx.shadowBlur = i === 0 ? 15 : 6;
+          ctx.shadowColor = '#8b5cf6';
+          ctx.fillStyle = i === 0 ? '#c4b5fd' : '#8b5cf6';
+          ctx.beginPath();
+          ctx.roundRect(seg.x * grid + 2, seg.y * grid + 2, grid - 4, grid - 4, 6);
+          ctx.fill();
+        });
+        ctx.shadowBlur = 0;
+
+        if (gameOver) {
+          ctx.fillStyle = 'rgba(6, 9, 19, 0.78)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 26px Space Grotesk, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 10);
+          ctx.font = '14px Inter, sans-serif';
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText('Click Restart below to play again', canvas.width / 2, canvas.height / 2 + 20);
+        }
+      }
+
+      reset();
+      timer = setInterval(step, 95);
+      activeGameCleanup = () => {
+        clearInterval(timer);
+        window.removeEventListener('keydown', onKey);
+      };
+    }
+
+    /* ---------------- GAME 2: CYBER BRICK BREAKER ---------------- */
+    function initBreakerGame(mount, controlsBar) {
+      mount.innerHTML = `<canvas id="breaker-canvas" width="560" height="400" class="game-canvas max-w-full max-h-[62vh]"></canvas>`;
+      controlsBar.innerHTML = `
+        <span class="text-xs text-slate-400">Move mouse or touch canvas to steer paddle</span>
+        <button onclick="window._breakerReset()" class="px-4 py-1.5 rounded-xl bg-accent text-white text-xs font-semibold ml-3">Restart</button>
+      `;
+
+      const canvas = document.getElementById('breaker-canvas');
+      const ctx = canvas.getContext('2d');
+      let paddleX, ball, bricks, particles, score, gameOver, animId;
+      const paddleW = 92, paddleH = 12;
+
+      function reset() {
+        paddleX = (canvas.width - paddleW) / 2;
+        ball = { x: canvas.width / 2, y: canvas.height - 45, dx: 3.6, dy: -3.6, r: 7 };
+        score = 0;
+        gameOver = false;
+        particles = [];
+        updateGameScoreUI('breaker', 0);
+        buildBricks();
+      }
+
+      function buildBricks() {
+        bricks = [];
+        const rows = 5, cols = 8;
+        const colors = ['#f43f5e', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
+        const bw = 60, bh = 18, pad = 7, offsetTop = 40, offsetLeft = 16;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            bricks.push({
+              x: offsetLeft + c * (bw + pad),
+              y: offsetTop + r * (bh + pad),
+              w: bw, h: bh,
+              alive: true,
+              color: colors[r % colors.length]
+            });
+          }
+        }
+      }
+
+      window._breakerReset = reset;
+
+      function movePaddle(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const relX = (clientX - rect.left) * scaleX;
+        paddleX = Math.max(0, Math.min(canvas.width - paddleW, relX - paddleW / 2));
+      }
+
+      const onMouseMove = e => movePaddle(e.clientX);
+      const onTouchMove = e => { if (e.touches[0]) movePaddle(e.touches[0].clientX); };
+      canvas.addEventListener('mousemove', onMouseMove);
+      canvas.addEventListener('touchmove', onTouchMove, { passive: true });
+
+      function spawnParticles(x, y, color) {
+        for (let i = 0; i < 10; i++) {
+          particles.push({
+            x, y,
+            dx: (Math.random() - 0.5) * 5,
+            dy: (Math.random() - 0.5) * 5,
+            life: 24,
+            color
+          });
+        }
+      }
+
+      function loop() {
+        ctx.fillStyle = '#060913';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (!gameOver) {
+          ball.x += ball.dx;
+          ball.y += ball.dy;
+
+          if (ball.x - ball.r < 0 || ball.x + ball.r > canvas.width) ball.dx *= -1;
+          if (ball.y - ball.r < 0) ball.dy *= -1;
+
+          if (ball.y + ball.r >= canvas.height - 24 &&
+              ball.x >= paddleX && ball.x <= paddleX + paddleW && ball.dy > 0) {
+            const hitPos = (ball.x - (paddleX + paddleW / 2)) / (paddleW / 2);
+            ball.dx = hitPos * 4.8;
+            ball.dy = -Math.abs(ball.dy);
+          }
+
+          if (ball.y - ball.r > canvas.height) {
+            gameOver = true;
+          }
+
+          let remaining = 0;
+          bricks.forEach(b => {
+            if (!b.alive) return;
+            remaining++;
+            if (ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w &&
+                ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h) {
+              b.alive = false;
+              ball.dy *= -1;
+              score += 25;
+              updateGameScoreUI('breaker', score);
+              spawnParticles(b.x + b.w / 2, b.y + b.h / 2, b.color);
+            }
+          });
+          if (remaining === 0) {
+            buildBricks();
+            ball.dy *= 1.08;
+          }
+        }
+
+        bricks.forEach(b => {
+          if (!b.alive) return;
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.roundRect(b.x, b.y, b.w, b.h, 5);
+          ctx.fill();
+        });
+
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = '#06b6d4';
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.roundRect(paddleX, canvas.height - 24, paddleW, paddleH, 6);
+        ctx.fill();
+
+        ctx.shadowColor = '#fff';
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        particles.forEach((p, idx) => {
+          p.x += p.dx;
+          p.y += p.dy;
+          p.life--;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, p.life / 24);
+          ctx.fillRect(p.x, p.y, 4, 4);
+          ctx.globalAlpha = 1;
+          if (p.life <= 0) particles.splice(idx, 1);
+        });
+
+        if (gameOver) {
+          ctx.fillStyle = 'rgba(6, 9, 19, 0.78)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 26px Space Grotesk, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('SHIELD DEPLETED', canvas.width / 2, canvas.height / 2 - 10);
+          ctx.font = '14px Inter, sans-serif';
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText('Click Restart to launch another orb', canvas.width / 2, canvas.height / 2 + 18);
+        }
+
+        animId = requestAnimationFrame(loop);
+      }
+
+      reset();
+      loop();
+      activeGameCleanup = () => {
+        cancelAnimationFrame(animId);
+        canvas.removeEventListener('mousemove', onMouseMove);
+        canvas.removeEventListener('touchmove', onTouchMove);
+      };
+    }
+
+    /* ---------------- GAME 3: STARFIELD DEFENDER ---------------- */
+    function initShooterGame(mount, controlsBar) {
+      mount.innerHTML = `<canvas id="shooter-canvas" width="480" height="440" class="game-canvas max-w-full max-h-[62vh]"></canvas>`;
+      controlsBar.innerHTML = `
+        <span class="text-xs text-slate-400">Move mouse/finger to pilot • Auto-firing twin lasers</span>
+        <button onclick="window._shooterReset()" class="px-4 py-1.5 rounded-xl bg-accent text-white text-xs font-semibold ml-3">Restart</button>
+      `;
+
+      const canvas = document.getElementById('shooter-canvas');
+      const ctx = canvas.getContext('2d');
+      let ship, bullets, enemies, stars, frame, score, gameOver, animId;
+
+      function reset() {
+        ship = { x: canvas.width / 2, y: canvas.height - 50, r: 16 };
+        bullets = [];
+        enemies = [];
+        stars = Array.from({ length: 45 }, () => ({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          s: 1 + Math.random() * 2.5
+        }));
+        frame = 0;
+        score = 0;
+        gameOver = false;
+        updateGameScoreUI('shooter', 0);
+      }
+
+      window._shooterReset = reset;
+
+      function steer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        ship.x = Math.max(20, Math.min(canvas.width - 20, (clientX - rect.left) * (canvas.width / rect.width)));
+        ship.y = Math.max(60, Math.min(canvas.height - 25, (clientY - rect.top) * (canvas.height / rect.height)));
+      }
+
+      const onMouseMove = e => steer(e.clientX, e.clientY);
+      const onTouchMove = e => { if (e.touches[0]) steer(e.touches[0].clientX, e.touches[0].clientY); };
+      canvas.addEventListener('mousemove', onMouseMove);
+      canvas.addEventListener('touchmove', onTouchMove, { passive: true });
+
+      function loop() {
+        frame++;
+        ctx.fillStyle = '#060913';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        stars.forEach(st => {
+          st.y += st.s;
+          if (st.y > canvas.height) { st.y = 0; st.x = Math.random() * canvas.width; }
+          ctx.fillRect(st.x, st.y, 2, 2);
+        });
+
+        if (!gameOver) {
+          if (frame % 11 === 0) {
+            bullets.push({ x: ship.x - 8, y: ship.y - 12 });
+            bullets.push({ x: ship.x + 8, y: ship.y - 12 });
+          }
+
+          if (frame % Math.max(16, 42 - Math.floor(score / 150)) === 0) {
+            enemies.push({
+              x: 25 + Math.random() * (canvas.width - 50),
+              y: -20,
+              r: 15 + Math.random() * 8,
+              speed: 2 + Math.random() * 2 + score / 800
+            });
+          }
+
+          bullets.forEach((b, i) => {
+            b.y -= 8;
+            if (b.y < -10) bullets.splice(i, 1);
+          });
+
+          enemies.forEach((en, ei) => {
+            en.y += en.speed;
+            if (en.y > canvas.height + 30) enemies.splice(ei, 1);
+
+            if (Math.hypot(en.x - ship.x, en.y - ship.y) < en.r + ship.r - 4) {
+              gameOver = true;
+            }
+
+            bullets.forEach((b, bi) => {
+              if (Math.hypot(en.x - b.x, en.y - b.y) < en.r + 4) {
+                enemies.splice(ei, 1);
+                bullets.splice(bi, 1);
+                score += 20;
+                updateGameScoreUI('shooter', score);
+              }
+            });
+          });
+        }
+
+        ctx.fillStyle = '#38bdf8';
+        bullets.forEach(b => ctx.fillRect(b.x - 2, b.y, 4, 12));
+
+        enemies.forEach(en => {
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 2.5;
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.2)';
+          ctx.beginPath();
+          ctx.arc(en.x, en.y, en.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        ctx.fillStyle = '#a78bfa';
+        ctx.beginPath();
+        ctx.moveTo(ship.x, ship.y - 18);
+        ctx.lineTo(ship.x - 15, ship.y + 14);
+        ctx.lineTo(ship.x, ship.y + 8);
+        ctx.lineTo(ship.x + 15, ship.y + 14);
+        ctx.closePath();
+        ctx.fill();
+
+        if (gameOver) {
+          ctx.fillStyle = 'rgba(6, 9, 19, 0.8)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 26px Space Grotesk, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('HULL BREACHED', canvas.width / 2, canvas.height / 2 - 10);
+          ctx.font = '14px Inter, sans-serif';
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText('Click Restart to scramble another fighter', canvas.width / 2, canvas.height / 2 + 18);
+        }
+
+        animId = requestAnimationFrame(loop);
+      }
+
+      reset();
+      loop();
+      activeGameCleanup = () => {
+        cancelAnimationFrame(animId);
+        canvas.removeEventListener('mousemove', onMouseMove);
+        canvas.removeEventListener('touchmove', onTouchMove);
+      };
+    }
+
+    /* ---------------- GAME 4: 2048 QUANTUM GLASS ---------------- */
+    function init2048Game(mount, controlsBar) {
+      mount.innerHTML = `<div id="board-2048" class="grid grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-950/90 border border-white/15 w-full max-w-[360px] aspect-square"></div>`;
+      controlsBar.innerHTML = `
+        <button onclick="window._move2048('up')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">↑</button>
+        <button onclick="window._move2048('left')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">←</button>
+        <button onclick="window._move2048('down')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">↓</button>
+        <button onclick="window._move2048('right')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold">→</button>
+        <button onclick="window._reset2048()" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold ml-2">New Grid</button>
+      `;
+
+      let grid = [];
+      let score = 0;
+
+      const tileColors = {
+        0: 'bg-white/5 text-transparent',
+        2: 'bg-slate-800 text-slate-100 border border-white/10',
+        4: 'bg-indigo-950 text-indigo-200 border border-indigo-500/30',
+        8: 'bg-violet-700 text-white',
+        16: 'bg-purple-600 text-white',
+        32: 'bg-fuchsia-600 text-white',
+        64: 'bg-rose-600 text-white',
+        128: 'bg-amber-500 text-slate-950 font-extrabold',
+        256: 'bg-emerald-500 text-slate-950 font-extrabold',
+        512: 'bg-cyan-400 text-slate-950 font-extrabold',
+        1024: 'bg-blue-400 text-slate-950 font-extrabold',
+        2048: 'bg-white text-slate-950 font-extrabold shadow-lg'
+      };
+
+      function reset() {
+        grid = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+        score = 0;
+        updateGameScoreUI('g2048', 0);
+        addTile();
+        addTile();
+        render();
+      }
+
+      function addTile() {
+        const empty = [];
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            if (grid[r][c] === 0) empty.push({ r, c });
+          }
+        }
+        if (empty.length === 0) return;
+        const spot = empty[Math.floor(Math.random() * empty.length)];
+        grid[spot.r][spot.c] = Math.random() < 0.9 ? 2 : 4;
+      }
+
+      function slideRow(row) {
+        let arr = row.filter(v => v !== 0);
+        for (let i = 0; i < arr.length - 1; i++) {
+          if (arr[i] === arr[i + 1]) {
+            arr[i] *= 2;
+            score += arr[i];
+            arr[i + 1] = 0;
+          }
+        }
+        arr = arr.filter(v => v !== 0);
+        while (arr.length < 4) arr.push(0);
+        return arr;
+      }
+
+      function move(dir) {
+        const prev = JSON.stringify(grid);
+        if (dir === 'left') {
+          for (let r = 0; r < 4; r++) grid[r] = slideRow(grid[r]);
+        } else if (dir === 'right') {
+          for (let r = 0; r < 4; r++) grid[r] = slideRow(grid[r].slice().reverse()).reverse();
+        } else if (dir === 'up') {
+          for (let c = 0; c < 4; c++) {
+            const col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+            const next = slideRow(col);
+            for (let r = 0; r < 4; r++) grid[r][c] = next[r];
+          }
+        } else if (dir === 'down') {
+          for (let c = 0; c < 4; c++) {
+            const col = [grid[3][c], grid[2][c], grid[1][c], grid[0][c]];
+            const next = slideRow(col);
+            for (let r = 0; r < 4; r++) grid[3 - r][c] = next[r];
+          }
+        }
+
+        if (JSON.stringify(grid) !== prev) {
+          addTile();
+          updateGameScoreUI('g2048', score);
+          render();
+        }
+      }
+
+      function render() {
+        const board = document.getElementById('board-2048');
+        if (!board) return;
+        board.innerHTML = grid.flat().map(val => {
+          const style = tileColors[val] || 'bg-amber-300 text-slate-950 font-extrabold';
+          return `<div class="tile-cell rounded-xl flex items-center justify-center text-xl md:text-2xl font-display font-bold ${style}">${val || ''}</div>`;
+        }).join('');
+      }
+
+      window._move2048 = move;
+      window._reset2048 = reset;
+
+      function onKey(e) {
+        if (['ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); move('up'); }
+        else if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); move('down'); }
+        else if (['ArrowLeft', 'a', 'A'].includes(e.key)) { e.preventDefault(); move('left'); }
+        else if (['ArrowRight', 'd', 'D'].includes(e.key)) { e.preventDefault(); move('right'); }
+      }
+      window.addEventListener('keydown', onKey);
+
+      reset();
+      activeGameCleanup = () => window.removeEventListener('keydown', onKey);
+    }
+
+    /*************************************************************************
+     * 6. PROCEDURAL WEB AUDIO SYNTHESIZER & PERSISTENT MUSIC STUDIO
+     *************************************************************************/
+    const SYNTH_STATIONS = [
+      {
+        id: 'lofi',
+        name: 'Midnight Lo-Fi Chill',
+        subtitle: 'Warm Rhodes Chords & Vinyl Dust',
+        bpm: 82,
+        wave: 'triangle',
+        chords: [
+          [261.63, 329.63, 392.00, 493.88],
+          [220.00, 261.63, 329.63, 392.00],
+          [174.61, 220.00, 261.63, 349.23],
+          [196.00, 246.94, 293.66, 392.00]
+        ]
+      },
+      {
+        id: 'synthwave',
+        name: 'Outrun Synthwave 1984',
+        subtitle: 'Analog Saw Arpeggios & Neon Bass',
+        bpm: 118,
+        wave: 'sawtooth',
+        chords: [
+          [146.83, 220.00, 293.66, 349.23],
+          [116.54, 174.61, 233.08, 293.66],
+          [130.81, 196.00, 261.63, 329.63],
+          [110.00, 164.81, 220.00, 277.18]
+        ]
+      },
+      {
+        id: 'ambient',
+        name: 'Deep Space Focus',
+        subtitle: 'Ethereal Sine Pads & Stellar Bells',
+        bpm: 64,
+        wave: 'sine',
+        chords: [
+          [196.00, 293.66, 369.99, 440.00],
+          [164.81, 246.94, 329.63, 392.00],
+          [130.81, 196.00, 293.66, 329.63],
+          [146.83, 220.00, 329.63, 392.00]
+        ]
+      },
+      {
+        id: 'chiptune',
+        name: '8-Bit Arcade Overdrive',
+        subtitle: 'Retro Square Pulse Melodies',
+        bpm: 136,
+        wave: 'square',
+        chords: [
+          [261.63, 329.63, 392.00, 523.25],
+          [196.00, 246.94, 293.66, 392.00],
+          [220.00, 261.63, 329.63, 440.00],
+          [174.61, 220.00, 261.63, 349.23]
+        ]
+      }
+    ];
+
+    let audioEngine = {
+      ctx: null,
+      masterGain: null,
+      analyser: null,
+      isPlaying: false,
+      stationIndex: 0,
+      volume: 0.45,
+      stepTimer: null,
+      stepCount: 0,
+      customAudioEl: null
+    };
+
+    function ensureAudioContext() {
+      if (!audioEngine.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioEngine.ctx = new AudioCtx();
+        audioEngine.masterGain = audioEngine.ctx.createGain();
+        audioEngine.masterGain.gain.value = audioEngine.volume;
+
+        audioEngine.analyser = audioEngine.ctx.createAnalyser();
+        audioEngine.analyser.fftSize = 64;
+
+        audioEngine.masterGain.connect(audioEngine.analyser);
+        audioEngine.analyser.connect(audioEngine.ctx.destination);
+      }
+      if (audioEngine.ctx.state === 'suspended') {
+        audioEngine.ctx.resume();
+      }
+    }
+
+    function playSynthStep() {
+      if (!audioEngine.isPlaying || !audioEngine.ctx) return;
+      const station = SYNTH_STATIONS[audioEngine.stationIndex];
+      const now = audioEngine.ctx.currentTime;
+      const chordIdx = Math.floor(audioEngine.stepCount / 4) % station.chords.length;
+      const chord = station.chords[chordIdx];
+      const beatInBar = audioEngine.stepCount % 4;
+
+      if (beatInBar === 0) {
+        chord.forEach(freq => {
+          const osc = audioEngine.ctx.createOscillator();
+          const filter = audioEngine.ctx.createBiquadFilter();
+          const env = audioEngine.ctx.createGain();
+
+          osc.type = station.wave;
+          osc.frequency.setValueAtTime(freq, now);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(station.id === 'synthwave' ? 1400 : 850, now);
+
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.08, now + 0.15);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+
+          osc.connect(filter);
+          filter.connect(env);
+          env.connect(audioEngine.masterGain);
+
+          osc.start(now);
+          osc.stop(now + 2.3);
+        });
+      }
+
+      const arpNote = chord[audioEngine.stepCount % chord.length] * (beatInBar === 2 ? 2 : 1);
+      const leadOsc = audioEngine.ctx.createOscillator();
+      const leadEnv = audioEngine.ctx.createGain();
+      leadOsc.type = station.id === 'chiptune' ? 'square' : 'triangle';
+      leadOsc.frequency.setValueAtTime(arpNote, now);
+
+      leadEnv.gain.setValueAtTime(0.001, now);
+      leadEnv.gain.linearRampToValueAtTime(0.06, now + 0.03);
+      leadEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+      leadOsc.connect(leadEnv);
+      leadEnv.connect(audioEngine.masterGain);
+      leadOsc.start(now);
+      leadOsc.stop(now + 0.38);
+
+      if (beatInBar === 0 || beatInBar === 2) {
+        const kick = audioEngine.ctx.createOscillator();
+        const kEnv = audioEngine.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(125, now);
+        kick.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+        kEnv.gain.setValueAtTime(0.22, now);
+        kEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        kick.connect(kEnv);
+        kEnv.connect(audioEngine.masterGain);
+        kick.start(now);
+        kick.stop(now + 0.19);
+      }
+
+      audioEngine.stepCount++;
+    }
+
+    function startSynthLoop() {
+      clearInterval(audioEngine.stepTimer);
+      const station = SYNTH_STATIONS[audioEngine.stationIndex];
+      const stepMs = (60 / station.bpm / 2) * 1000;
+      playSynthStep();
+      audioEngine.stepTimer = setInterval(playSynthStep, stepMs);
+    }
+
+    function toggleMusic() {
+      ensureAudioContext();
+      if (audioEngine.customAudioEl && !audioEngine.customAudioEl.paused) {
+        audioEngine.customAudioEl.pause();
+        audioEngine.isPlaying = false;
+        updateMusicUI();
+        return;
+      }
+
+      audioEngine.isPlaying = !audioEngine.isPlaying;
+      if (audioEngine.isPlaying) {
+        startSynthLoop();
+      } else {
+        clearInterval(audioEngine.stepTimer);
+      }
+      updateMusicUI();
+    }
+
+    function selectStation(idx) {
+      if (audioEngine.customAudioEl) {
+        audioEngine.customAudioEl.pause();
+        audioEngine.customAudioEl = null;
+      }
+      audioEngine.stationIndex = idx;
+      audioEngine.stepCount = 0;
+      ensureAudioContext();
+      audioEngine.isPlaying = true;
+      startSynthLoop();
+      updateMusicUI();
+      if (getActiveTab()?.url === 'nebula://music') renderViewport();
+    }
+
+    function setMusicVolume(val) {
+      audioEngine.volume = parseFloat(val);
+      if (audioEngine.masterGain) {
+        audioEngine.masterGain.gain.value = audioEngine.volume;
+      }
+      if (audioEngine.customAudioEl) {
+        audioEngine.customAudioEl.volume = audioEngine.volume;
+      }
+    }
+
+    function handleCustomAudioUpload(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      clearInterval(audioEngine.stepTimer);
+      if (audioEngine.customAudioEl) audioEngine.customAudioEl.pause();
+
+      const url = URL.createObjectURL(file);
+      const audio = new Audio(url);
+      audio.volume = audioEngine.volume;
+      audio.loop = true;
+      audio.play();
+
+      audioEngine.customAudioEl = audio;
+      audioEngine.isPlaying = true;
+      document.getElementById('mini-track-title').textContent = file.name.replace(/\.[^/.]+$/, '');
+      document.getElementById('mini-track-status').textContent = 'Playing Local Audio';
+      updateMusicUI();
+      showToast(`Playing ${file.name}`);
+    }
+
+    function updateMusicUI() {
+      const station = SYNTH_STATIONS[audioEngine.stationIndex];
+      const miniTitle = document.getElementById('mini-track-title');
+      const miniStatus = document.getElementById('mini-track-status');
+      const miniIcon = document.getElementById('mini-play-icon');
+
+      if (!audioEngine.customAudioEl && miniTitle) {
+        miniTitle.textContent = station.name;
+        miniStatus.textContent = audioEngine.isPlaying ? 'Live Synth • Playing' : 'Paused';
+      }
+
+      if (miniIcon) {
+        miniIcon.innerHTML = audioEngine.isPlaying
+          ? '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>'
+          : '<path d="M8 5v14l11-7z"/>';
+      }
+
+      const studioBtn = document.getElementById('studio-play-btn');
+      if (studioBtn) {
+        studioBtn.textContent = audioEngine.isPlaying ? '⏸ Pause Broadcast' : '▶ Start Synth Broadcast';
+      }
+    }
+
+    /* ---------------- 4D. NEBULA://MUSIC STUDIO VIEW ---------------- */
+    function renderMusicStudioView(container) {
+      const activeStation = SYNTH_STATIONS[audioEngine.stationIndex];
+
+      container.innerHTML = `
+        <div class="flex-1 overflow-y-auto px-4 py-6 md:py-8">
+          <div class="max-w-4xl mx-auto space-y-6">
+            <div class="glass-panel rounded-3xl p-6 md:p-8 border border-white/15 relative overflow-hidden">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div class="space-y-2">
+                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/20 text-accent text-xs font-semibold">
+                    <span class="w-2 h-2 rounded-full bg-accent animate-ping"></span>
+                    Web Audio Procedural Synthesizer
+                  </div>
+                  <h1 class="text-2xl md:text-3xl font-display font-bold text-white">${escapeHtml(activeStation.name)}</h1>
+                  <p class="text-sm text-slate-300">${escapeHtml(activeStation.subtitle)} • ${activeStation.bpm} BPM</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                  <button id="studio-play-btn" onclick="toggleMusic()" class="px-5 py-3 rounded-2xl bg-accent hover:opacity-90 text-white font-semibold text-sm shadow-lg transition">
+                    ${audioEngine.isPlaying ? '⏸ Pause Broadcast' : '▶ Start Synth Broadcast'}
+                  </button>
+                  <label class="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold text-white cursor-pointer transition">
+                    📂 Load MP3/WAV
+                    <input type="file" accept="audio/*" onchange="handleCustomAudioUpload(this)" class="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="mt-6 bg-slate-950/80 rounded-2xl p-4 border border-white/10">
+                <canvas id="studio-visualizer" width="760" height="120" class="w-full h-28 rounded-xl"></canvas>
+              </div>
+
+              <div class="mt-4 flex items-center gap-3">
+                <span class="text-xs text-slate-400">🔊 Master Gain</span>
+                <input type="range" min="0" max="1" step="0.02" value="${audioEngine.volume}" oninput="setMusicVolume(this.value)" class="flex-1 accent-violet-500 cursor-pointer" />
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Select Procedural Radio Station</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                ${SYNTH_STATIONS.map((st, idx) => {
+                  const isCurrent = idx === audioEngine.stationIndex && !audioEngine.customAudioEl;
+                  return `
+                    <div onclick="selectStation(${idx})" class="glass-panel rounded-2xl p-5 border cursor-pointer transition flex items-center justify-between ${isCurrent ? 'border-accent bg-accent/10' : 'border-white/10 hover:bg-white/10'}">
+                      <div class="space-y-1">
+                        <div class="text-base font-display font-bold text-white">${st.name}</div>
+                        <div class="text-xs text-slate-400">${st.subtitle}</div>
+                      </div>
+                      <div class="px-3 py-1.5 rounded-xl text-xs font-semibold ${isCurrent ? 'bg-accent text-white' : 'bg-white/10 text-slate-200'}">
+                        ${isCurrent && audioEngine.isPlaying ? 'Live' : 'Tune In'}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function startVisualizerLoop() {
+      function drawBars() {
+        const miniCanvas = document.getElementById('mini-visualizer');
+        const studioCanvas = document.getElementById('studio-visualizer');
+        let dataArray = new Uint8Array(32);
+
+        if (audioEngine.analyser && audioEngine.isPlaying) {
+          audioEngine.analyser.getByteFrequencyData(dataArray);
+        } else if (audioEngine.isPlaying) {
+          for (let i = 0; i < 32; i++) {
+            dataArray[i] = 60 + Math.sin(Date.now() / 160 + i * 0.5) * 45;
+          }
+        }
+
+        if (miniCanvas) {
+          const mCtx = miniCanvas.getContext('2d');
+          mCtx.clearRect(0, 0, miniCanvas.width, miniCanvas.height);
+          for (let i = 0; i < 8; i++) {
+            const val = audioEngine.isPlaying ? Math.max(3, (dataArray[i * 2] / 255) * miniCanvas.height) : 3;
+            mCtx.fillStyle = '#a78bfa';
+            mCtx.fillRect(i * 4.5, miniCanvas.height - val, 3, val);
+          }
+        }
+
+        if (studioCanvas) {
+          const sCtx = studioCanvas.getContext('2d');
+          sCtx.clearRect(0, 0, studioCanvas.width, studioCanvas.height);
+          const barCount = 32;
+          const barWidth = (studioCanvas.width / barCount) - 4;
+          for (let i = 0; i < barCount; i++) {
+            const val = audioEngine.isPlaying ? Math.max(6, (dataArray[i] / 255) * (studioCanvas.height - 10)) : 6;
+            const grad = sCtx.createLinearGradient(0, studioCanvas.height, 0, 0);
+            grad.addColorStop(0, '#8b5cf6');
+            grad.addColorStop(1, '#38bdf8');
+            sCtx.fillStyle = grad;
+            sCtx.beginPath();
+            sCtx.roundRect(i * (barWidth + 4) + 2, studioCanvas.height - val, barWidth, val, 4);
+            sCtx.fill();
+          }
+        }
+
+        requestAnimationFrame(drawBars);
+      }
+      drawBars();
+    }
+
+    /*************************************************************************
+     * 7. OMNIBOX AUTOCOMPLETE & KEYBOARD SHORTCUTS
+     *************************************************************************/
+    const QUICK_SUGGESTIONS = [
+      { label: 'Nebula Arcade Hub — Play 4 Built-In Games', url: 'nebula://games', icon: '🎮' },
+      { label: 'Nebula Synth Studio — Lo-Fi & Synthwave Radio', url: 'nebula://music', icon: '🎧' },
+      { label: 'Wikipedia Mobile — Free Encyclopedia', url: 'https://en.m.wikipedia.org', icon: '📚' },
+      { label: 'OpenStreetMap — Interactive World Map', url: 'https://www.openstreetmap.org/export/embed.html', icon: '🗺️' },
+      { label: 'Internet Archive — Digital Library', url: 'https://archive.org', icon: '🏛️' }
+    ];
+
+    function setupOmniboxEvents() {
+      const input = document.getElementById('omnibox-input');
+      const dropdown = document.getElementById('omnibox-suggestions');
+
+      input.addEventListener('focus', () => {
+        input.select();
+        renderOmniboxSuggestions(input.value);
+      });
+
+      input.addEventListener('input', () => {
+        renderOmniboxSuggestions(input.value);
+      });
+
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleOmniboxSubmit();
+        } else if (e.key === 'Escape') {
+          dropdown.classList.add('hidden');
+          input.blur();
+        }
+      });
+
+      document.addEventListener('click', e => {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+          dropdown.classList.add('hidden');
+        }
+      });
+    }
+
+    function renderOmniboxSuggestions(query) {
+      const dropdown = document.getElementById('omnibox-suggestions');
+      const q = query.trim().toLowerCase();
+      let items = QUICK_SUGGESTIONS.filter(s => !q || s.label.toLowerCase().includes(q) || s.url.toLowerCase().includes(q));
+
+      let html = '';
+      if (q) {
+        html += `
+          <div onclick="handleOmniboxSubmit()" class="flex items-center gap-3 px-4 py-2.5 hover:bg-white/10 cursor-pointer border-b border-white/10">
+            <span class="text-accent">🔍</span>
+            <span class="text-xs text-white">Search or open <strong class="text-accent">${escapeHtml(query)}</strong></span>
+          </div>
+        `;
+      }
+
+      html += items.map(item => `
+        <div onclick="document.getElementById('omnibox-suggestions').classList.add('hidden'); navigateActive('${escapeAttr(item.url)}')" class="flex items-center justify-between px-4 py-2.5 hover:bg-white/10 cursor-pointer transition">
+          <div class="flex items-center gap-2.5">
+            <span>${item.icon}</span>
+            <span class="text-xs text-slate-200">${escapeHtml(item.label)}</span>
+          </div>
+          <span class="text-[11px] font-mono text-slate-400">${escapeHtml(item.url)}</span>
+        </div>
+      `).join('');
+
+      dropdown.innerHTML = html;
+      dropdown.classList.remove('hidden');
+    }
+
+    window.addEventListener('keydown', e => {
+      if ((e.altKey || e.ctrlKey) && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        createTab('nebula://home');
+      } else if ((e.altKey || e.ctrlKey) && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        if (state.activeTabId) closeTab(state.activeTabId);
+      } else if ((e.altKey || e.ctrlKey) && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        document.getElementById('omnibox-input').focus();
+      }
+    });
+
+    setInterval(() => {
+      const clockEl = document.getElementById('home-clock');
+      if (clockEl) {
+        clockEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+    }, 10000);
+
+    /*************************************************************************
+     * 8. BOOTSTRAP APPLICATION
+     *************************************************************************/
+    window.onload = function () {
+      setTheme(state.theme);
+      setupOmniboxEvents();
+      createTab('nebula://home', true);
+      startVisualizerLoop();
+    };
+  </script>
+</body>
+</html>
